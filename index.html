@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#2e5339">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Campo terreni</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div id="map"></div>
+<div id="top"><div class="t"><b id="ttl">Campo terreni</b><small id="prog"></small></div><button id="bmenu" aria-label="Menu">&#9776;</button></div>
+<div id="chips"></div>
+<div id="pill"></div>
+<div id="fabs">
+ <button class="fab" id="fnear" aria-label="Prossima più vicina">&#10145;</button>
+ <button class="fab" id="fall" aria-label="Vista d'insieme">&#9974;</button>
+ <button class="fab" id="fgps" aria-label="GPS">&#128205;</button>
+</div>
+<div id="sheet"><div id="grab"><i></i></div><div id="body"></div></div>
+<div id="menu"><div class="in" id="menuin"></div></div>
+<div id="toast"></div>
+<input type="file" id="cam" accept="image/*" capture="environment" style="display:none">
+<input type="file" id="imp" style="display:none">
+<script src="vendor/leaflet.js"></script>
+<script src="app.js"></script>
+</body></html>
