@@ -68,3 +68,4 @@ textarea{min-height:76px}
 .tg input{width:22px;height:22px}
 #toast{position:absolute;z-index:3000;left:50%;bottom:170px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 14px;border-radius:10px;font-size:14px;display:none;max-width:90%}
 .empty{padding:18px 4px;font-size:15px;line-height:1.5}
+input[type=number]{width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid #cfcfca;border-radius:9px;background:#fff}

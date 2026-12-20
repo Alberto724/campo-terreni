@@ -2,7 +2,7 @@
 /* Campo terreni - verifica dei terreni in campo, offline.
    Il guscio (questo codice) non contiene dati di audit: il "pacchetto audit" (.vtpack) si importa
    dal telefono e finisce in IndexedDB. Esiti, note e foto restano sul telefono fino all'esportazione. */
-var APP_VERSION = '1.0.1';
+var APP_VERSION = '1.0.2';
 var QUOTA = 0.20;   // soglia fissa: 20% della superficie
 var ESITI = [['ok', 'Coltura presente', '#15803d'], ['res', 'Residui colturali', '#4d7c0f'], ['alt', 'Altra coltura / riseminato', '#a16207'],
   ['nud', 'Terreno lavorato / nudo', '#92400e'], ['noacc', 'Non accessibile', '#6b7280'], ['dub', 'Dubbio / da approfondire', '#b91c1c']];
@@ -181,7 +181,7 @@ function onPos(p) {
   }
   if (TR && a <= 25) { var q = [lon, lat]; if (!TR.pts.length || meters(TR.pts[TR.pts.length - 1], q) >= 2.5) { TR.pts.push(q); TR.line.setLatLngs(TR.pts.map(function (z) { return [z[1], z[0]]; }));
     var el = $('trkinfo'); if (el) el.textContent = TR.pts.length + ' punti · ± ' + Math.round(a) + ' m'; } }
-  if (UI.view === 'list' && Date.now() - lastList > 4000) { var sc = $('body').scrollTop; renderList(); $('body').scrollTop = sc; }
+  if (UI.view === 'list' && Date.now() - lastList > 4000 && !(document.activeElement && document.activeElement.tagName === 'INPUT')) { var sc = $('body').scrollTop; renderList(); $('body').scrollTop = sc; }
 }
 function onErr(e) {
   if (e.code === 3) { setPill('out', '<b>&#8987; Ricerca del segnale GPS…</b><small>Senza rete il primo aggancio può richiedere qualche minuto: resta all\'aperto, l\'app continua a cercare.</small>'); restartWatch(); return; }
@@ -252,11 +252,36 @@ function renderAzList() {
       + '<div class="bar"><i style="width:' + pc + '%;background:' + a.color + '"></i></div></div></div>'; });
   $('body').innerHTML = h;
 }
+/* quadratura con CH4: ha a contratto e tonnellate consegnate, per azienda (dati inseriti in campo) */
+var AZV = {};   // aid -> {hc: ha a contratto, t: tonnellate consegnate}
+function resaOf(v) { return (v && v.hc > 0 && v.t > 0) ? (v.t / v.hc) : null; }
+function azForm(a) {
+  var v = AZV[a.id] || {}, inCon = a.ps.filter(function (d) { return d.gruppo === 'In contratto'; });
+  var haIn = inCon.reduce(function (t, d) { return t + d.ha; }, 0), r = resaOf(v);
+  return '<div class="box"><b>Quadratura con CH4</b>'
+    + '<div class="sub" style="margin:2px 0 0">Nel pacchetto, in contratto: ' + haIn.toFixed(2) + ' ha</div>'
+    + '<label class="f">Ha a contratto (da autocontrollo)</label><input type="number" inputmode="decimal" step="0.01" min="0" data-a="azhc" data-k="' + esc(a.id) + '" value="' + (v.hc != null ? v.hc : '') + '">'
+    + '<label class="f">Tonnellate consegnate a CH4</label><input type="number" inputmode="decimal" step="0.01" min="0" data-a="azt" data-k="' + esc(a.id) + '" value="' + (v.t != null ? v.t : '') + '">'
+    + '<div style="margin-top:8px">Resa implicita: <b id="resa-' + esc(a.id) + '">' + (r != null ? r.toFixed(2).replace('.', ',') + ' t/ha' : '—') + '</b>'
+    + (v.hc && haIn && Math.abs(v.hc - haIn) > 0.05 * haIn ? ' <small style="color:#b91c1c">ha a contratto diversi dal pacchetto (' + haIn.toFixed(2) + ')</small>' : '') + '</div></div>';
+}
+function saveAzV(aid) { dbPut('state', AZV[aid], P.key + '|az|' + aid); }
+document.addEventListener('input', function (ev) {
+  var t = ev.target, k = t.getAttribute && t.getAttribute('data-k'), which = t.getAttribute && t.getAttribute('data-a');
+  if (!k || (which !== 'azhc' && which !== 'azt') || !P) return;
+  var v = AZV[k] || (AZV[k] = {}), n = t.value === '' ? null : parseFloat(String(t.value).replace(',', '.'));
+  if (which === 'azhc') v.hc = (n == null || isNaN(n)) ? null : n; else v.t = (n == null || isNaN(n)) ? null : n;
+  saveAzV(k);
+  var r = resaOf(v), el = document.getElementById('resa-' + k);
+  if (el) el.textContent = r != null ? r.toFixed(2).replace('.', ',') + ' t/ha' : '—';
+});
+
 function renderList() {
   lastList = Date.now(); var a = AZ[UI.az]; if (!a) { UI.view = 'az'; return renderAzList(); }
   var s = azStats(a);
   var h = '<div class="lh"><button class="btn sec" data-a="az" data-v="-1">&#8592; Aziende</button><span class="sp"></span><button class="btn sec" data-a="sort">' + (sortNear ? 'Vicinanza' : 'Foglio') + '</button></div>'
-    + '<h2>' + esc(a.nome) + '</h2><div class="sub">' + s.done + '/' + s.n + ' verificate · ' + s.vis.toFixed(2) + ' di ' + s.ha.toFixed(2) + ' ha visitati</div>';
+    + '<h2>' + esc(a.nome) + '</h2><div class="sub">' + s.done + '/' + s.n + ' verificate · ' + s.vis.toFixed(2) + ' di ' + s.ha.toFixed(2) + ' ha visitati</div>'
+    + azForm(a);
   function dist(d) { return me ? (pip(me.lat, me.lon, d.ring) ? 0 : distRing(me.lat, me.lon, d.ring)) : null; }
   function row(d) { var q = ST[d.i] || {}, e = q.esito ? E(q.esito) : null, dd = dist(d);
     return '<div class="row' + (d.i === insideI ? ' here' : '') + '" data-a="open" data-i="' + d.i + '" style="border-left-color:' + (e ? e[2] : a.color) + '"><b>' + (q.plan ? '&#9733; ' : '') + 'Mapp. ' + esc(d.mappale) + (d.i === insideI ? ' &#128205;' : '') + '</b>'
@@ -369,7 +394,7 @@ async function buildExport() {
     entries.push({ name: fn, data: new Uint8Array(await p.blob.arrayBuffer()) });
     (byI[p.f] = byI[p.f] || []).push({ file: fn, ts: p.ts, lat: p.lat || null, lon: p.lon || null, acc: p.acc || null }); }
   var out = { formato: 1, app: APP_VERSION, pacchetto: P.key, titolo: P.title, esportato: new Date().toISOString(), quota: QUOTA,
-    totale_ha: totHa(), visitati_ha: visHa(), aziende: AZ.map(function (a) { return { nome: a.nome, particelle: a.ps.map(function (d) { var s = ST[d.i] || {};
+    totale_ha: totHa(), visitati_ha: visHa(), aziende: AZ.map(function (a) { var v0 = AZV[a.id] || {}; return { nome: a.nome, ha_contratto: v0.hc != null ? v0.hc : null, t_consegnate: v0.t != null ? v0.t : null, resa_t_ha: resaOf(v0) != null ? +resaOf(v0).toFixed(2) : null, particelle: a.ps.map(function (d) { var s = ST[d.i] || {};
       return { comune: d.comune, foglio: d.foglio, mappale: d.mappale, gruppo: d.gruppo, label: d.label, ha: d.ha, ha_catasto: d.gha, lat: d.lat, lon: d.lon,
         esito: s.esito || '', esito_testo: s.esito ? E(s.esito)[1] : '', visitata: visited(d), campione: !!s.plan, gps_dentro: !!s.r_gps, confini: !!s.r_conf, forma: !!s.r_forma,
         uso_2008: s.uso || '', area_misurata_ha: s.trk ? s.trk.ha : null, note: s.note || '', aggiornato: s.ts ? new Date(s.ts).toISOString() : '', foto: byI[d.i] || [] }; }) }; }) };
@@ -416,7 +441,8 @@ $('imp').onchange = function () { var f = this.files[0]; this.value = ''; if (f)
 var PALETTE = ['#e6194B', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#0891b2', '#d946ef', '#65a30d', '#0f766e', '#9A6324'];
 async function loadPack(key) {
   var meta = await dbGet('packs', key); if (!meta) return showEmpty();
-  P = meta; AZ = []; F = []; ST = {};
+  P = meta; AZ = []; F = []; ST = {}; AZV = {};
+  (await dbAllPrefix('state', key + '|az|')).forEach(function (kv) { AZV[kv[0].slice(key.length + 4)] = kv[1]; });
   meta.aziende.forEach(function (a, k) {
     var az = { id: a.id, nome: a.nome, color: PALETTE[k % PALETTE.length], pano: a.pano || null, ps: [] };
     (a.particelle || []).forEach(function (p) {
