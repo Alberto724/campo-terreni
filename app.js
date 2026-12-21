@@ -2,7 +2,7 @@
 /* Campo terreni - verifica dei terreni in campo, offline.
    Il guscio (questo codice) non contiene dati di audit: il "pacchetto audit" (.vtpack) si importa
    dal telefono e finisce in IndexedDB. Esiti, note e foto restano sul telefono fino all'esportazione. */
-var APP_VERSION = '1.0.2';
+var APP_VERSION = '1.0.3';
 var QUOTA = 0.20;   // soglia fissa: 20% della superficie
 var ESITI = [['ok', 'Coltura presente', '#15803d'], ['res', 'Residui colturali', '#4d7c0f'], ['alt', 'Altra coltura / riseminato', '#a16207'],
   ['nud', 'Terreno lavorato / nudo', '#92400e'], ['noacc', 'Non accessibile', '#6b7280'], ['dub', 'Dubbio / da approfondire', '#b91c1c']];
@@ -484,7 +484,7 @@ async function openMenu() {
     + '<label class="tg"><input type="checkbox" data-o="lab"' + (OPT.lab ? ' checked' : '') + '> Numeri di mappale sulla mappa</label>'
     + '<label class="tg"><input type="checkbox" data-o="online"' + (OPT.online ? ' checked' : '') + '> Sfondo satellite online (solo se c\'è rete)</label>';
   if (P) h += '<button class="btn" data-m="exp">&#128228; Esporta esiti e foto (zip)</button><button class="btn sec" data-m="copy">Copia riepilogo testuale</button>';
-  h += '<button class="btn sec" data-m="import">&#128230; Importa pacchetto audit</button>';
+  h += '<button class="btn sec" data-m="import">&#128230; Importa pacchetto audit</button><button class="btn sec" data-m="importall">Non vedi il file? Mostra tutti i file</button>';
   if (installEv) h += '<button class="btn sec" data-m="install">Installa l\'app sul telefono</button>';
   if (packs.length) { h += '<p><b>Pacchetti nel telefono</b></p>';
     packs.forEach(function (p) { h += '<div class="lh"><button class="btn sec" style="flex:1;text-align:left;margin:0" data-m="open" data-k="' + esc(p.key) + '">' + (P && P.key === p.key ? '&#10003; ' : '') + esc(p.title) + '</button><button class="btn red" style="width:56px;margin:0" data-m="del" data-k="' + esc(p.key) + '">&#128465;</button></div>'; }); }
@@ -501,7 +501,8 @@ $('menu').addEventListener('click', async function (ev) {
   var m = t.closest && t.closest('[data-m]'); if (!m) return; var k = m.getAttribute('data-k'); m = m.getAttribute('data-m');
   if (m === 'close') $('menu').classList.remove('show');
   else if (m === 'exp') { $('menu').classList.remove('show'); exportAll(); }
-  else if (m === 'import') { $('menu').classList.remove('show'); $('imp').click(); }
+  else if (m === 'import') { $('menu').classList.remove('show'); pickPack(false); }
+  else if (m === 'importall') { $('menu').classList.remove('show'); pickPack(true); }
   else if (m === 'install' && installEv) { installEv.prompt(); }
   else if (m === 'copy') { var tx = summary(); if (navigator.clipboard) navigator.clipboard.writeText(tx).then(function () { toast('Riepilogo copiato'); }, function () { alert(tx); }); else alert(tx); }
   else if (m === 'open') { $('menu').classList.remove('show'); await loadPack(k); }
@@ -513,7 +514,10 @@ $('menu').addEventListener('click', async function (ev) {
     if (P && P.key === k) { var rest = await rq(st('packs').getAll()); if (rest.length) await loadPack(rest[0].key); else { await dbDel('kv', 'cur'); showEmpty(); } }
   }
 });
-document.addEventListener('click', function (ev) { var t = ev.target.closest('[data-m="import"]'); if (t && !$('menu').contains(t)) $('imp').click(); });
+document.addEventListener('click', function (ev) { var t = ev.target.closest('[data-m="import"]'); if (t && !$('menu').contains(t)) pickPack(false); });
+var IMP_ACCEPT = $('imp').getAttribute('accept');
+/* selettore file: con "accept" mirato Chrome apre direttamente i documenti, senza le scorciatoie fotocamera/registratore */
+function pickPack(all) { var i = $('imp'); if (all) i.removeAttribute('accept'); else i.setAttribute('accept', IMP_ACCEPT); i.click(); }
 
 /* ======================= avvio ======================= */
 async function boot() {
