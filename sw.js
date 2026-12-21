@@ -3,8 +3,8 @@
    da quel momento l'app si apre senza rete, da qualsiasi schermata, e non dipende da alcun server.
    I dati dell'audit NON passano di qui: stanno in IndexedDB, importati dal file del pacchetto.
    Cambiando VERSION, il telefono scarica la nuova versione quando trova rete. */
-var VERSION = 'campo-v1.0.3';
-var SHELL = ['./', 'index.html', 'app.js', 'style.css', 'vendor/leaflet.js', 'vendor/leaflet.css',
+var VERSION = 'campo-v1.0.4';
+var SHELL = ['./', 'index.html', 'app.js', 'report.js', 'style.css', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/docx.js',
              'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {

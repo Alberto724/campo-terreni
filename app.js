@@ -2,7 +2,7 @@
 /* Campo terreni - verifica dei terreni in campo, offline.
    Il guscio (questo codice) non contiene dati di audit: il "pacchetto audit" (.vtpack) si importa
    dal telefono e finisce in IndexedDB. Esiti, note e foto restano sul telefono fino all'esportazione. */
-var APP_VERSION = '1.0.3';
+var APP_VERSION = '1.0.4';
 var QUOTA = 0.20;   // soglia fissa: 20% della superficie
 var ESITI = [['ok', 'Coltura presente', '#15803d'], ['res', 'Residui colturali', '#4d7c0f'], ['alt', 'Altra coltura / riseminato', '#a16207'],
   ['nud', 'Terreno lavorato / nudo', '#92400e'], ['noacc', 'Non accessibile', '#6b7280'], ['dub', 'Dubbio / da approfondire', '#b91c1c']];
@@ -387,10 +387,11 @@ function makeZip(entries) {
 }
 function slug(s) { return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
 async function buildExport() {
-  var photos = (await pAllPack(P.key)).sort(function (a, b) { return a.ts - b.ts; }), byI = {}, entries = [], cnt = {};
+  var photos = (await pAllPack(P.key)).sort(function (a, b) { return a.ts - b.ts; }), byI = {}, entries = [], cnt = {}, blobByFile = {};
   for (var k = 0; k < photos.length; k++) { var p = photos[k], d = F[p.f]; if (!d) continue;
     cnt[p.f] = (cnt[p.f] || 0) + 1;
     var fn = 'foto/' + slug(AZ[d.az].nome) + '/Fg' + d.foglio + '_Mapp' + slug(d.mappale) + '_' + cnt[p.f] + '.jpg';
+    blobByFile[fn] = p.blob;
     entries.push({ name: fn, data: new Uint8Array(await p.blob.arrayBuffer()) });
     (byI[p.f] = byI[p.f] || []).push({ file: fn, ts: p.ts, lat: p.lat || null, lon: p.lon || null, acc: p.acc || null }); }
   var out = { formato: 1, app: APP_VERSION, pacchetto: P.key, titolo: P.title, esportato: new Date().toISOString(), quota: QUOTA,
@@ -399,15 +400,31 @@ async function buildExport() {
         esito: s.esito || '', esito_testo: s.esito ? E(s.esito)[1] : '', visitata: visited(d), campione: !!s.plan, gps_dentro: !!s.r_gps, confini: !!s.r_conf, forma: !!s.r_forma,
         uso_2008: s.uso || '', area_misurata_ha: s.trk ? s.trk.ha : null, note: s.note || '', aggiornato: s.ts ? new Date(s.ts).toISOString() : '', foto: byI[d.i] || [] }; }) }; }) };
   entries.unshift({ name: 'esiti.json', data: new TextEncoder().encode(JSON.stringify(out, null, 1)) });
-  return makeZip(entries);
+  /* Excel e Word pronti da allegare al pack, dentro lo stesso zip */
+  var base = String(P.title).replace(/[\\\/:*?"<>|]+/g, '-') + ' - esiti verifica terreni', rep = '';
+  try { entries.unshift({ name: base + '.xlsx', data: new Uint8Array(await buildXlsx(out).arrayBuffer()) }); } catch (e) { rep += ' Excel non generato: ' + (e && e.message || e) + '.'; }
+  try { entries.unshift({ name: base + '.docx', data: new Uint8Array(await (await buildDocx(out, blobByFile)).arrayBuffer()) }); } catch (e) { rep += ' Word non generato: ' + (e && e.message || e) + '.'; }
+  return { blob: makeZip(entries), warn: rep };
+}
+var READY = null;
+async function deliver(r) {
+  var f = new File([r.blob], r.name, { type: 'application/zip' });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    try { await navigator.share({ files: [f], title: P.title }); READY = null; return true; }
+    catch (e) { if (e && e.name === 'AbortError') return true; if (e && e.name === 'NotAllowedError') return false; }
+  }
+  var a = document.createElement('a'); a.href = URL.createObjectURL(r.blob); a.download = r.name; document.body.appendChild(a); a.click(); a.remove();
+  toast('File salvato in Download: ' + r.name, 6000); READY = null; return true;
 }
 async function exportAll() {
-  toast('Preparo l\'esportazione…', 8000);
+  toast('Preparo Excel, Word e foto… può richiedere un minuto', 60000);
   try {
-    var blob = await buildExport(), name = 'Esiti_' + slug(P.title) + '_' + new Date().toISOString().slice(0, 10) + '.zip', f = new File([blob], name, { type: 'application/zip' });
-    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: P.title }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('File salvato in Download: ' + name, 6000);
-  } catch (e) { toast('Esportazione non riuscita: ' + (e && e.message || e), 6000); }
+    var r = await buildExport(); r.name = 'Esiti_' + slug(P.title) + '_' + new Date().toISOString().slice(0, 10) + '.zip';
+    if (r.warn) alert('Attenzione:' + r.warn + ' Gli esiti (esiti.json) e le foto sono comunque nello zip.');
+    READY = r;
+    if (!(await deliver(r))) { toast('Esportazione pronta: tocca «Condividi»', 6000); openMenu(); }
+    else $('toast').style.display = 'none';
+  } catch (e) { toast('Esportazione non riuscita: ' + (e && e.message || e), 8000); }
 }
 function summary() {
   var n = 0, out = P.title + '\n'; F.forEach(function (d) { var s = ST[d.i] || {}; if (!s.esito) return; n++; out += AZ[d.az].nome + ' — ' + label(d) + ' — ' + E(s.esito)[1] + (s.uso ? ' — uso 2008: ' + s.uso : '') + (s.note ? ' — ' + s.note : '') + '\n'; });
@@ -463,6 +480,7 @@ async function loadPack(key) {
   else if (UI.view === 'list') { selectAz(UI.az); }
   else { fitAll(); }
   restyle(); setSheet(UI.sheet == null ? 1 : UI.sheet); renderAll(); setTimeout(ensureOverlays, 150);
+  try { if (navigator.geolocation && !gpsOn) gpsToggle(); } catch (e) { }   // il GPS parte anche subito dopo la prima importazione
 }
 function showEmpty() {
   P = null; AZ = []; F = []; $('chips').innerHTML = ''; $('prog').textContent = 'Nessun pacchetto audit caricato'; $('ttl').textContent = 'Campo terreni';
@@ -483,6 +501,7 @@ async function openMenu() {
     + '<label class="tg"><input type="checkbox" data-o="cat"' + (OPT.cat ? ' checked' : '') + '> Linee e numeri del catasto</label>'
     + '<label class="tg"><input type="checkbox" data-o="lab"' + (OPT.lab ? ' checked' : '') + '> Numeri di mappale sulla mappa</label>'
     + '<label class="tg"><input type="checkbox" data-o="online"' + (OPT.online ? ' checked' : '') + '> Sfondo satellite online (solo se c\'è rete)</label>';
+  if (READY) h += '<button class="btn blue" data-m="shareready">&#128228; Condividi l\'esportazione pronta (' + Math.round(READY.blob.size / 1048576) + ' MB)</button>';
   if (P) h += '<button class="btn" data-m="exp">&#128228; Esporta esiti e foto (zip)</button><button class="btn sec" data-m="copy">Copia riepilogo testuale</button>';
   h += '<button class="btn sec" data-m="import">&#128230; Importa pacchetto audit</button><button class="btn sec" data-m="importall">Non vedi il file? Mostra tutti i file</button>';
   if (installEv) h += '<button class="btn sec" data-m="install">Installa l\'app sul telefono</button>';
@@ -501,6 +520,7 @@ $('menu').addEventListener('click', async function (ev) {
   var m = t.closest && t.closest('[data-m]'); if (!m) return; var k = m.getAttribute('data-k'); m = m.getAttribute('data-m');
   if (m === 'close') $('menu').classList.remove('show');
   else if (m === 'exp') { $('menu').classList.remove('show'); exportAll(); }
+  else if (m === 'shareready' && READY) { var ok = await deliver(READY); if (ok) $('menu').classList.remove('show'); else toast('Condivisione non riuscita: riprova', 4000); }
   else if (m === 'import') { $('menu').classList.remove('show'); pickPack(false); }
   else if (m === 'importall') { $('menu').classList.remove('show'); pickPack(true); }
   else if (m === 'install' && installEv) { installEv.prompt(); }
